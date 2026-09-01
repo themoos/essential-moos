@@ -151,6 +151,11 @@ bool CMOOSUDPLink::ListenLoop()
         {
             MOOSTrace("failed to serialise udp datagram to a CommPacket");
         }
+        catch (const std::exception & e)
+        {
+            //a datagram from the network must never take the bridge down
+            MOOSTrace("dropping malformed udp datagram: %s\n",e.what());
+        }
             
         
     	
@@ -168,10 +173,23 @@ bool CMOOSUDPLink::ReadPktFromArray(unsigned char *pBuffer,int nBytes, CMOOSComm
     int q = 0;
     while((nRqd=PktRx.GetBytesRequired())!=0)
     {
+        //nRqd is derived from a length field in the datagram, so it can be
+        //negative if that field is smaller than the header it describes.  The
+        //comparison below is signed and would let it through, and memcpy's
+        //third parameter is a size_t, so the negative value becomes a huge
+        //copy.  Refuse before the arithmetic is used.
+        if(nRqd<0)
+        {
+            throw CMOOSException("UDP packet declared an impossible length");
+        }
+
         if(q+nRqd<=nBytes)
         {
             memcpy(PktRx.NextWrite(),pBuffer+q,nRqd);
-            PktRx.OnBytesWritten(PktRx.NextWrite(),nRqd);
+            if(!PktRx.OnBytesWritten(PktRx.NextWrite(),nRqd))
+            {
+                throw CMOOSException("UDP packet rejected while filling");
+            }
             //PktRx.Fill(pBuffer+q,nRqd);
             q+=nRqd;
         }
