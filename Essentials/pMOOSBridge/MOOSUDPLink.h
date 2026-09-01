@@ -15,6 +15,9 @@
 #include "MOOS/libMOOS/Comms/MOOSMsg.h"
 #include "MOOS/libMOOS/Comms/MOOSCommPkt.h"
 
+#include <set>
+#include <string>
+
 
 
 class CMOOSUDPLink
@@ -25,6 +28,11 @@ class CMOOSUDPLink
         bool Fetch(MOOSMSG_LIST & MailIn);
         bool Run(int nLocalPort=-1);
         bool ListenLoop();
+
+        /** Restrict incoming datagrams to these source addresses.  An empty
+         * set (the default) accepts from anywhere, which is what pMOOSBridge
+         * has always done. */
+        void SetAllowedSources(const std::set<std::string> & Allowed);
         
     protected:
         bool ReadPktFromArray(unsigned char *Buff,int nBytes, CMOOSCommPkt& PktRx);
@@ -34,6 +42,9 @@ class CMOOSUDPLink
         MOOSMSG_LIST m_InBox;
 
         XPCUdpSocket * m_pUDPSocket;
+
+        /** source addresses this link accepts datagrams from, empty for any */
+        std::set<std::string> m_AllowedSources;
 
         
         long m_nLocalPort;

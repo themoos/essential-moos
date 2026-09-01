@@ -10,6 +10,10 @@
 #include "MOOSUDPLink.h"
 #include "MOOS/libMOOS/Comms/XPCUdpSocket.h"
 #include "MOOS/libMOOS/Utils/MOOSException.h"
+#include <cstring>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
 
 
 #define MAX_UDP_PKT_SIZE 65536
@@ -118,6 +122,11 @@ bool CMOOSUDPLink::Fetch(MOOSMSG_LIST & M)
 
 
 
+void CMOOSUDPLink::SetAllowedSources(const std::set<std::string> & Allowed)
+{
+    m_AllowedSources = Allowed;
+}
+
 bool CMOOSUDPLink::ListenLoop()
 {
     //MOOSTrace("listening for incoming data packets on port %d\n",m_nLocalPort);
@@ -125,7 +134,37 @@ bool CMOOSUDPLink::ListenLoop()
     
     while(!m_ListenThread.IsQuitRequested())
     {
-        int nRead = m_pUDPSocket->iRecieveMessage((unsigned char*)Buff,sizeof(Buff));
+        //read with the sender's address in hand.  Whatever arrives here is
+        //injected into the local community with the provenance it claims, so
+        //a bridge which knows its peers should be able to say so.
+        struct sockaddr_in From;
+        socklen_t FromLen = sizeof(From);
+        memset(&From,0,sizeof(From));
+
+        int nRead = recvfrom(m_pUDPSocket->iGetSocketFd(),
+                             (char*)Buff,
+                             sizeof(Buff),
+                             0,
+                             (struct sockaddr*)&From,
+                             &FromLen);
+
+        if(nRead<=0)
+        {
+            //nothing usable: do not spin, and do not abandon the link either
+            MOOSPause(10);
+            continue;
+        }
+
+        if(!m_AllowedSources.empty())
+        {
+            std::string sFrom(inet_ntoa(From.sin_addr));
+            if(m_AllowedSources.find(sFrom)==m_AllowedSources.end())
+            {
+                //not one of the peers this bridge was configured for
+                continue;
+            }
+        }
+
         CMOOSCommPkt P;
         
         try
