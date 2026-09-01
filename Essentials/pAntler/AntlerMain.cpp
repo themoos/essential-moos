@@ -108,6 +108,17 @@ int main(int argc ,char *argv[])
     }
     
       
+    //who is allowed to brief a headless Antler?  Nobody unless named here.
+    {
+        std::map<std::string,std::string>::iterator q =
+                OverLoads.find("mission_source");
+        if(q!=OverLoads.end())
+        {
+            gAntler.SetMissionFileSource(q->second);
+            OverLoads.erase(q);
+        }
+    }
+
 	MOOSTrace("*************************************\n");
     MOOSTrace("*  This is Antler, head of MOOS...  *\n");
     MOOSTrace("*  P. Newman 2008                   *\n");
@@ -183,6 +194,7 @@ int main(int argc ,char *argv[])
         {
             MOOSTrace("usage:\n pAntler missionfile.moos\nor\n pAntler missionfile.moos \"P1,P2,P3...\"\nor pAntler DBHost DBPort AntlerName\n");
 			MOOSTrace("\n  --quiet to suppress console output, --terse for limited output\n");
+			MOOSTrace("  --mission_source=<MOOSName> names the process allowed to send MISSION_FILE\n");
 			
             return -1;
         }

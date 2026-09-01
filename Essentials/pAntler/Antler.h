@@ -67,6 +67,11 @@ class CAntler
         
         //run in a headless fashion - instructions will be recieved via MOOSComms
         bool Run(const std::string & sHost,  int lPort, const std::string & sAntlerName);
+
+        /** Name of the single MOOS process which is allowed to send us a
+         * MISSION_FILE in headless mode.  Empty means nobody: a received
+         * mission file launches arbitrary programs, so it needs an owner. */
+        void SetMissionFileSource(const std::string & sSource);
 		
 		enum VERBOSITY_LEVEL
 		{
@@ -151,6 +156,9 @@ class CAntler
         CMOOSLock m_JobLock;
         std::string m_sMissionFile;
         bool m_bHeadless;
+
+        /** who may send us a mission file, empty means nobody */
+        std::string m_sMissionFileSource;
         bool m_bQuitCurrentJob;
 		bool m_bSupportGentleKill;
         bool m_bRunning;
