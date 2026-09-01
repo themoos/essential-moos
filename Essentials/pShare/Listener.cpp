@@ -30,6 +30,11 @@ Listener::Listener(SafeList<CMOOSMsg> & queue,
 
 }
 
+void Listener::SetAllowedSources(const std::set<std::string> & allowed)
+{
+	allowed_sources_ = allowed;
+}
+
 Listener::~Listener() {
 	// TODO Auto-generated destructor stub
 }
@@ -101,21 +106,50 @@ bool Listener::ListenLoop()
 
 		while(!thread_.IsQuitRequested())
 		{
-			//read socket blocking
-			int num_bytes_read = read(socket_fd,
+			//read socket blocking, keeping the sender's address so the route
+			//can be restricted to sources it was told to expect
+			struct sockaddr_in from;
+			socklen_t from_len = sizeof(from);
+			memset(&from,0,sizeof(from));
+
+			int num_bytes_read = recvfrom(socket_fd,
 					incoming_buffer.data(),
-					incoming_buffer.size());
+					incoming_buffer.size(),
+					0,
+					(struct sockaddr*) &from,
+					&from_len);
 
 			if(num_bytes_read>0)
 			{
+				if(!allowed_sources_.empty())
+				{
+					std::string sender(inet_ntoa(from.sin_addr));
+					if(allowed_sources_.find(sender)==allowed_sources_.end())
+					{
+						//not one of the peers this route was configured for
+						continue;
+					}
+				}
 
-				//deserialise
-				CMOOSMsg msg;
-				msg.Serialize(incoming_buffer.data(), incoming_buffer.size(), false);
+				//deserialise.  These are bytes from the network, so a
+				//malformed datagram must cost us this datagram and nothing
+				//more.  Note the length passed is what actually arrived, not
+				//the capacity of the buffer.
+				try
+				{
+					CMOOSMsg msg;
+					if(msg.Serialize(incoming_buffer.data(),
+									 num_bytes_read, false)==-1)
+						continue;
 
-
-				//push onto queue
-				queue_.Push(msg);
+					//push onto queue
+					queue_.Push(msg);
+				}
+				catch(const std::exception & e)
+				{
+					std::cerr<<"pShare: dropping malformed datagram on "
+							<<address_.to_string()<<": "<<e.what()<<std::endl;
+				}
 			}
 
 		}
@@ -129,8 +163,8 @@ bool Listener::ListenLoop()
 		std::cerr<<"    input route abandoned ("<<address_.to_string()<<")"<<std::endl;
 		std::cerr<<MOOS::ConsoleColours::reset();
 
-		exit(-1);
-
+		//one bad input route must not take the whole process with it: the
+		//other routes, and everything pShare is bridging, keep working
 		return false;
 	}
 
