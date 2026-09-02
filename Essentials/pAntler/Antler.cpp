@@ -35,6 +35,11 @@ bool CAntler::Run(const std::string &  sMissionFile,std::set<std::string> Filter
 }
 
 //this version will wait for a mission fiel to be sent via a DB
+void CAntler::SetMissionFileSource(const std::string & sSource)
+{
+    m_sMissionFileSource = sSource;
+}
+
 bool CAntler::Run(const std::string & sHost,  int nPort, const std::string & sAntlerName)
 {
     //this is more interesting...
@@ -94,6 +99,27 @@ bool CAntler::DoRemoteControl()
                 
                 if(m_pMOOSComms->PeekMail(NewMail,"MISSION_FILE",Msg))
                 {
+                    //A mission file names programs which we will execvp().
+                    //Accepting it from whoever happens to publish the variable
+                    //is remote code execution, so it needs a named owner.
+                    if(m_sMissionFileSource.empty())
+                    {
+                        MOOSTrace("ignoring MISSION_FILE: no mission source is"
+                                  " configured.  Start pAntler with"
+                                  " --mission_source=<MOOSName> to name the"
+                                  " process which is allowed to brief us.\n");
+                        continue;
+                    }
+
+                    if(!MOOSStrCmp(Msg.GetSource(),m_sMissionFileSource))
+                    {
+                        MOOSTrace("ignoring MISSION_FILE from \"%s\":"
+                                  " only \"%s\" may brief this Antler\n",
+                                  Msg.GetSource().c_str(),
+                                  m_sMissionFileSource.c_str());
+                        continue;
+                    }
+
                     MOOSTrace("\n|***** Dynamic Brief *****|\n\n");
                     
                     //make a new file name
