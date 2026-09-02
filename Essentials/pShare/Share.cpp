@@ -26,6 +26,8 @@
 
 #include "Listener.h"
 #include "Share.h"
+
+#include <set>
 #include "Route.h"
 #include "ShareHelp.h"
 
@@ -125,6 +127,10 @@ private:
 
 	bool verbose_;
 
+	/** source addresses input routes will accept datagrams from.  Empty means
+	 * anywhere, which is what pShare has always done. */
+	std::set<std::string> allowed_input_sources_;
+
 
 };
 
@@ -171,6 +177,8 @@ bool Share::Impl::AddInputRoute(MOOS::IPV4Address address , bool multicast)
 	listeners_[address] = new Listener(incoming_queue_,
 			address,
 			multicast);
+
+	listeners_[address]->SetAllowedSources(allowed_input_sources_);
 
 	//run it
 	return listeners_[address]->Run();
@@ -287,6 +295,25 @@ bool Share::Impl::OnStartUp()
 
 
 		verbose_ = GetFlagFromCommandLineOrConfigurationFile("verbose");
+
+		//input routes bind INADDR_ANY and pShare republishes whatever arrives
+		//with the provenance the datagram claims, so let a mission say which
+		//peers it actually expects to hear from
+		std::string sAllowed;
+		if(m_MissionReader.GetConfigurationParam("AllowedInputSources",sAllowed))
+		{
+			while(!sAllowed.empty())
+			{
+				std::string sOne = MOOSChomp(sAllowed,",");
+				MOOSTrimWhiteSpace(sOne);
+				if(!sOne.empty())
+					allowed_input_sources_.insert(sOne);
+			}
+
+			std::cout<<"pShare: input routes restricted to "
+					<<allowed_input_sources_.size()<<" source address(es)"
+					<<std::endl;
+		}
 
 		std::vector<std::string> outputs = GetRepeatedConfigurations("Output");
 		for(std::vector<std::string>::iterator q=outputs.begin();
