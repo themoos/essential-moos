@@ -125,6 +125,11 @@ private:
 
 	bool verbose_;
 
+	/** may PSHARE_CMD add or change routes while we are running?  Off unless
+	 * the mission file asks for it: any client of the MOOSDB can send that
+	 * variable. */
+	bool allow_runtime_route_changes_;
+
 
 };
 
@@ -256,8 +261,20 @@ bool Share::Impl::OnProcessCommandLine()
 
 bool Share::Impl::OnStartUp()
 {
-	//return true;
-	EnableCommandMessageFiltering(true);
+	//PSHARE_CMD reconfigures our routing at runtime and any client of the
+	//MOOSDB can publish it, so only subscribe when a mission asks us to
+	allow_runtime_route_changes_ = false;
+	m_MissionReader.GetConfigurationParam("AllowRuntimeRouteChanges",
+										  allow_runtime_route_changes_);
+
+	EnableCommandMessageFiltering(allow_runtime_route_changes_);
+
+	if(!allow_runtime_route_changes_)
+	{
+		std::cout<<"pShare: runtime route changes are disabled."
+				   "  Set AllowRuntimeRouteChanges = true to enable PSHARE_CMD."
+				<<std::endl;
+	}
 
 	SetIterateMode(REGULAR_ITERATE_AND_COMMS_DRIVEN_MAIL);
 	SetAppFreq(40,0);
@@ -810,6 +827,11 @@ void Share::Impl::OnPrintInterfaceAndExit()
 
 bool Share::Impl::OnCommandMsg(CMOOSMsg  Msg)
 {
+	//belt and braces: we do not subscribe to PSHARE_CMD unless this is on,
+	//but never act on one if it reaches us by another path either
+	if(!allow_runtime_route_changes_)
+		return false;
+
 	if(!Msg.IsYoungerThan(GetAppStartTime()))
 		return false;
 
