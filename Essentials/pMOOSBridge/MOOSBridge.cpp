@@ -32,6 +32,8 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "MOOSBridge.h"
+
+#include <set>
 #include "MOOSCommunity.h"
 
 //////////////////////////////////////////////////////////////////////
@@ -398,6 +400,24 @@ bool CMOOSBridge::Configure()
     //MOOSBridge. If poepl wnat UDP bridging they need on pMOOSBridge per community (ie the 
     //toplogy of N communities and just 1 bridge is not allowed
     int nLocalUDPPort = DEFAULT_UDP_PORT;
+	//which peers may send us UDP?  Empty means anyone, which is the
+	//historical behaviour.
+	std::string sAllowedUDP;
+	if(m_MissionReader.GetConfigurationParam("AllowedUDPSources",sAllowedUDP))
+	{
+		std::set<std::string> Allowed;
+		while(!sAllowedUDP.empty())
+		{
+			std::string sOne = MOOSChomp(sAllowedUDP,",");
+			MOOSTrimWhiteSpace(sOne);
+			if(!sOne.empty())
+				Allowed.insert(sOne);
+		}
+		m_UDPLink.SetAllowedSources(Allowed);
+		MOOSTrace("pMOOSBridge: incoming UDP restricted to %d source address(es)\n",
+				  (int)Allowed.size());
+	}
+
 	if(m_MissionReader.GetConfigurationParam("UDPListen",nLocalUDPPort)   )
     {
         //start the UDP listener
